@@ -22,11 +22,9 @@ export default function LyricsChordsFinder() {
     setLoading(true);
     setError('');
     try {
-      // Používáme CORS proxy pro Genius API
-      const proxyUrl = 'https://cors-anywhere.herokuapp.com/';
-      const geniusUrl = `https://api.genius.com/search?q=${encodeURIComponent(searchQuery)}&access_token=${GENIUS_API_TOKEN}`;
-      
-      const response = await fetch(proxyUrl + geniusUrl);
+      const response = await fetch(
+        `/api/search?q=${encodeURIComponent(searchQuery)}`
+      );
       if (!response.ok) throw new Error('API error');
       
       const data = await response.json();
@@ -46,9 +44,11 @@ export default function LyricsChordsFinder() {
     setLoading(true);
     setError('');
     try {
-      // Genius lyrics jsou na web stránce, zkusíme je stáhnout
-      const response = await fetch(songUrl);
-      const html = await response.text();
+      const response = await fetch(
+        `/api/lyrics?url=${encodeURIComponent(songUrl)}`
+      );
+      const data = await response.json();
+      const html = data.html;
       
       // Genius HTML parser - najde lyrics v <div> s data-lyrics-container
       const lyricsPattern = /data-lyrics-container="true"[\s\S]*?<\/div>/gi;
