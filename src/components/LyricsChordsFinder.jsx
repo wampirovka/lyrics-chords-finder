@@ -13,53 +13,68 @@ export default function LyricsChordsFinder() {
   const [chordsInput, setChordsInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [error, setError] = useState('');
 
   const searchSongs = async (e) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
 
     setLoading(true);
+    setError('');
     try {
-      const response = await fetch(
-        `https://api.genius.com/search?q=${encodeURIComponent(searchQuery)}&access_token=${GENIUS_API_TOKEN}`
-      );
+      // Používáme CORS proxy pro Genius API
+      const proxyUrl = 'https://cors-anywhere.herokuapp.com/';
+      const geniusUrl = `https://api.genius.com/search?q=${encodeURIComponent(searchQuery)}&access_token=${GENIUS_API_TOKEN}`;
+      
+      const response = await fetch(proxyUrl + geniusUrl);
+      if (!response.ok) throw new Error('API error');
+      
       const data = await response.json();
-      setSearchResults(data.response.hits.slice(0, 5));
+      if (data.response?.hits) {
+        setSearchResults(data.response.hits.slice(0, 5));
+      } else {
+        setError('Žádné výsledky. Zkuste jiný dotaz.');
+      }
     } catch (error) {
       console.error('Search error:', error);
-      alert('Chyba při hledání. Zkuste to znovu.');
+      setError('Chyba při hledání. Zkuste to znovu.');
     }
     setLoading(false);
   };
 
   const fetchLyrics = async (songUrl) => {
     setLoading(true);
+    setError('');
     try {
+      // Genius lyrics jsou na web stránce, zkusíme je stáhnout
       const response = await fetch(songUrl);
       const html = await response.text();
       
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(html, 'text/html');
+      // Genius HTML parser - najde lyrics v <div> s data-lyrics-container
+      const lyricsPattern = /data-lyrics-container="true"[\s\S]*?<\/div>/gi;
+      const match = html.match(lyricsPattern);
       
-      // Genius používá různé selektory pro lyrics
-      const lyricsContainers = doc.querySelectorAll('[data-lyrics-container="true"]');
-      let lyricsText = '';
-      
-      lyricsContainers.forEach(container => {
-        const lines = container.querySelectorAll('div');
+      if (match) {
+        let lyricsText = '';
+        const tempDiv = document.createElement('div');
+        tempDiv.innerHTML = match.join('');
+        
+        const lines = tempDiv.querySelectorAll('[data-lyrics-container="true"] div');
         lines.forEach(line => {
           lyricsText += line.textContent + '\n';
         });
-      });
 
-      if (lyricsText.trim()) {
-        setLyrics(lyricsText);
+        if (lyricsText.trim()) {
+          setLyrics(lyricsText);
+        } else {
+          setLyrics('Lyrics se nepodařilo načíst. Zkopírujte je ručně ze stránky.');
+        }
       } else {
-        setLyrics('Text písně se nepodařilo načíst. Zkuste jej zkopírovat ručně z webových stránek.');
+        setLyrics('Lyrics se nepodařilo načíst. Zkopírujte je ručně ze stránky Genius.com.');
       }
     } catch (error) {
       console.error('Lyrics fetch error:', error);
-      setLyrics('Chyba při načítání textu. Zkuste jej zkopírovat ručně.');
+      setLyrics('Chyba při načítání textu. Zkopírujte jej ručně ze Genius.com.');
     }
     setLoading(false);
   };
@@ -193,7 +208,13 @@ export default function LyricsChordsFinder() {
               </div>
             )}
 
-            {searchResults.length === 0 && searchQuery && !loading && (
+            {error && (
+              <div className="text-center py-8 px-4 bg-red-500 bg-opacity-20 rounded-lg border border-red-500 border-opacity-50">
+                <p className="text-red-400">{error}</p>
+              </div>
+            )}
+
+            {searchResults.length === 0 && searchQuery && !loading && !error && (
               <div className="text-center py-8">
                 <p className={darkMode ? 'text-zinc-400' : 'text-zinc-600'}>Žádné výsledky. Zkuste jiný dotaz.</p>
               </div>
